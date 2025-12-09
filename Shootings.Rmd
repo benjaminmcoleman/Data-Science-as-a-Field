@@ -1,0 +1,146 @@
+---
+title: "NYPD Shooting Data"
+author: "Benjamin Coleman"
+date: "2025-10-25"
+output: pdf_document
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+```{r, echo=TRUE, message=FALSE}
+library(tidyverse)
+```
+
+## Step 1
+
+This data set documents shootings occurring in NYC from 2006 through the previous calendar year. Variables include location, time, and perpetrator/victim characteristics.
+
+Research questions:
+
+- How has the rate of shootings has changed throughout the years? What factors may have influenced these changes?
+
+- Is there a disparity in how different races are affected by shootings? Can we pinpoint any factors causing potential disparities with our data?
+
+```{r}
+shootings_url = "https://data.cityofnewyork.us/api/views/833y-fsy8/rows.csv?accessType=DOWNLOAD"
+shootings = read_csv(shootings_url)
+glimpse(shootings)
+```
+
+## Step 2
+
+```{r}
+shootings_clean <- shootings %>%
+mutate(
+OCCUR_DATE = lubridate::mdy(OCCUR_DATE), # convert from character to date
+OCCUR_TIME = hms::as_hms(OCCUR_TIME), # convert from character to time
+BORO = as.factor(BORO),
+PERP_SEX = as.factor(PERP_SEX),
+VIC_SEX = as.factor(VIC_SEX),
+PERP_RACE = as.factor(PERP_RACE),
+VIC_RACE = as.factor(VIC_RACE),
+STATISTICAL_MURDER_FLAG = as.factor(STATISTICAL_MURDER_FLAG)
+)
+
+shootings_clean <- shootings_clean %>%
+select(-INCIDENT_KEY, -LOC_OF_OCCUR_DESC, -JURISDICTION_CODE, -LOC_CLASSFCTN_DESC, ) # remove unneeded columns
+
+glimpse(shootings_clean)
+```
+
+```{r}
+# scan for missing data, display in table
+missing_summary <- shootings_clean %>%
+summarise(across(everything(), ~sum(is.na(.)))) %>% # key function: is.na()
+pivot_longer(cols = everything(),
+names_to = "Variable",
+values_to = "Missing_Count") %>%
+filter(Missing_Count > 0)
+
+missing_summary
+```
+
+Above are the variables with missing values alongside their respective frequencies. Since there are over 29,000 data points, removing the 97 points with missing latitude and longitude will barely affect the data. Removing the other points with thousands of missing values, however, will alter the data drastically. Therefore, I'll replace those missing values with "Unknown".
+
+```{r}
+shootings_clean <- shootings_clean %>%
+
+  # drop missing coords
+  drop_na(Latitude, Longitude, Lon_Lat) %>%
+  
+  # replace others with "Unknown"
+  mutate(
+    across(
+      c(LOCATION_DESC, PERP_AGE_GROUP, PERP_SEX, PERP_RACE),
+      ~ replace_na(as.character(.), "Unknown")  # convert to char, then replace NA
+    )
+  ) %>%
+  
+  # convert colums back to factors
+  mutate(
+    across(
+      c(LOCATION_DESC, PERP_AGE_GROUP, PERP_SEX, PERP_RACE),
+      as.factor
+    )
+  )
+```
+
+## Step 3
+
+```{r}
+shootings_by_year <- shootings_clean %>%
+mutate(year = lubridate::year(OCCUR_DATE)) %>%
+group_by(year) %>%
+summarise(total_incidents = n())
+
+ggplot(shootings_by_year, aes(x = year, y = total_incidents)) +
+geom_line(color = "grey", linewidth = 1.2) +
+geom_point(color = "#B22222", size = 2) +
+labs(
+title = "Trend of NYPD Shooting Incidents Over Time",
+x = "Year",
+y = "Number of Incidents"
+) +
+theme_minimal()
+```
+
+Interestingly, shootings skyrocketed in 2020, and worsened in 2021. This likely reflects the social and economic turmoil caused by the COVID-19 pandemic and lockdowns. Shootings steeply decrease from 2022-2024, which parallels the loosening of quarantine restrictions. I would be interested in comparing shooting trends in cities without such egregious quarantine conditions to this data.
+
+```{r}
+# count race frequencies for victims and perpetrators
+race_counts <- shootings_clean %>%
+select(VIC_RACE, PERP_RACE) %>%
+pivot_longer(cols = everything(),
+names_to = "Role",
+values_to = "Race") %>%
+mutate(Race = str_trim(str_to_upper(Race))) %>% 
+filter(!Race %in% c("UNKNOWN", "(NULL)", "AMERICAN INDIAN/ALASKAN NATIVE")) %>%
+group_by(Role, Race) %>%
+summarise(Count = n(), .groups = "drop")
+
+# plot race distribution
+ggplot(race_counts, aes(x = Race, y = Count, fill = Role)) +
+geom_col(position = "dodge") +
+coord_flip() +
+labs(
+title = "NYC Shooting Victims and Perpetrators by Race",
+x = "Race",
+y = "Number of Individuals"
+) +
+scale_fill_manual(values = c("#B22222", "#6BAED6"),
+                  labels = c("PERP_RACE" = "Perpetrator", "VIC_RACE" = "Victim")
+) +
+theme_minimal()
+```
+
+Tautologically, each shooting has a victim and a perpetrator. Despite this, the data recorded shows roughly doubled the victims than perpetrators. This is likely because perpetrators flee the scene before they can be identified. It is worth noting that the perpetrator to victim ratio is roughly proportionate between race groups. I would be interested in examining social and economic factors within each race to see how they affect shootings.
+
+## Step 4
+
+My analysis of NYPD Shooting Incident Data reveals many notable trends. First, the dramatic spike in shootings in 2020 and 2021 appears to be related to the social and economic impact of the COVID-19 pandemic, followed by a sharp decline as lockdown restrictions eased. The data show consistent racial patterns between victims and perpetrators, though victims are reported roughly twice as often, likely indicating that many perpetrators remain unidentified in shooting reports.
+
+Although I carefully cleaned and transformed the data, there are issues regarding reporting bias and data completeness, as demonstrated by variables tied to suspect identification and race. Therefore, we should emphasize trends in the data rather than absolute figures themselves. My personal bias may lie in interpreting social and racial dynamics through the narrow scope of my limited experience, so I avoided making any causal assumptions about the data.
+
+I suggest that future analysis incorporate socioeconomic factors to better understand what influences these patterns.
