@@ -11,6 +11,8 @@ knitr::opts_chunk$set(echo = TRUE)
 
 ```{r, echo=TRUE, message=FALSE}
 library(tidyverse)
+library(lubridate)
+library(hms)
 ```
 
 ## Step 1
@@ -45,7 +47,7 @@ STATISTICAL_MURDER_FLAG = as.factor(STATISTICAL_MURDER_FLAG)
 )
 
 shootings_clean <- shootings_clean %>%
-select(-INCIDENT_KEY, -LOC_OF_OCCUR_DESC, -JURISDICTION_CODE, -LOC_CLASSFCTN_DESC, ) # remove unneeded columns
+select(-INCIDENT_KEY, -LOC_OF_OCCUR_DESC, -JURISDICTION_CODE, -LOC_CLASSFCTN_DESC) # remove unneeded columns
 
 glimpse(shootings_clean)
 ```
